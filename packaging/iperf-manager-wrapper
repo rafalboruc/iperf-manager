@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+DATA_HOME=${XDG_DATA_HOME:-"$HOME/.local/share"}
+STATE_HOME=${XDG_STATE_HOME:-"$HOME/.local/state"}
+
+export IPERF_MANAGER_DATA_DIR="$DATA_HOME/iperf-manager"
+export IPERF_MANAGER_STATE_DIR="$STATE_HOME/iperf-manager/dashboard"
+
+exec /usr/libexec/iperf-manager/launch-iperf-manager "$@"
