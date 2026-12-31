@@ -919,9 +919,6 @@ def _discover_agents(timeout: float = 3.0) -> list[dict]:
         seen.add(host)
         targets.append(host)
 
-    # Always probe this machine too; a dashboard must discover its own local agent.
-    _add_target(local_ip)
-
     cidr_list = os.environ.get("DASHBOARD_DISCOVERY_CIDRS", "").strip()
     if cidr_list:
         for token in cidr_list.split(","):
@@ -951,6 +948,10 @@ def _discover_agents(timeout: float = 3.0) -> list[dict]:
 
     if use_broadcast:
         _probe([("<broadcast>", DISCOVER_PORT), ("255.255.255.255", DISCOVER_PORT)], timeout)
+
+    # Also unicast-probe this computer: some LANs/APs do not loop broadcasts back locally.
+    if local_ip:
+        _probe([(local_ip, DISCOVER_PORT)], min(timeout, 2.0))
 
     if not found_by_url and not targets and local_ip:
         try:
