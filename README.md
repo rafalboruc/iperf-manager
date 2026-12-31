@@ -10,10 +10,9 @@ iperf-manager runs iperf3 tests between many hosts from one web page. It has two
 - Live throughput charts over Socket.IO
 - Scheduled tests with cron expressions
 - Saved reports (CSV, HTML, ZIP) with an inline CSV viewer
-- Dashboard login, on by default
-- HTTPS between dashboard and agents with certificate pinning, and an API key per agent
-- Remote agent update from the dashboard (opt-in per agent)
-- Agent runtime without pip dependencies; installers for Linux (systemd) and Windows (scheduled task)
+- Desktop session: the local dashboard and local LAN agent run only while the application is open
+- No login, TLS, API tokens, system services, or background autostart in the Fedora desktop package
+- Fedora RPM includes the prebuilt React frontend, application launcher, and custom icon
 
 ## Screenshots
 
@@ -30,13 +29,13 @@ These screenshots were captured from the live local web UI with agent names, IP 
 ## How it works
 
 ```text
-Browser
-  |  HTTP (port 5000)
+Firefox tab
+  |  HTTP (127.0.0.1:5000)
   v
-Web dashboard (Flask + React)
-  |  REST over HTTPS (port 9001), discovery over UDP 9999
-  +--> Agent A (iperf3 server)
-  +--> Agent B..N (iperf3 clients)  ---- iperf3 traffic (5211+) ---->  Agent A
+Temporary web dashboard (Flask + React)
+  |  REST over HTTP (port 9001), discovery over UDP 9999
+  +--> LAN agent A (iperf3 server)
+  +--> LAN agents B..N (iperf3 clients)  ---- iperf3 traffic (5211+) ---->  Agent A
 ```
 
 | Component | Description | Entry point |
@@ -44,72 +43,33 @@ Web dashboard (Flask + React)
 | Agent | Headless REST service that starts and stops iperf3 servers and clients | `main_agent.py` |
 | Web dashboard | Discovery, test control, live results, schedules and reports | `main_web.py` |
 
-## Install
+## Install on Fedora (desktop)
 
-The commands below install the latest release. The [deployment guide](deploy/README-deploy.md) lists every option (ports, API key, version pinning, staged installs) and explains each step.
-
-Set these variables once per Linux shell:
+Install the latest published RPM with one command:
 
 ```bash
-REPO="IT-BAER/iperf-manager"
-REF="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
-REF="${REF:-main}"
+sudo dnf install -y https://github.com/rafalboruc/iperf-manager/releases/latest/download/iperf-manager-latest.noarch.rpm
 ```
 
-### 1. Web dashboard (Linux)
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/${REPO}/${REF}/deploy/install-web-linux.sh" | sudo bash
-```
-
-Open `http://<server-ip>:5000` and log in as `admin` with the password that the installer prints. Save the password; it is shown only once.
-
-### 2. Agents
-
-Linux:
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/${REPO}/${REF}/deploy/install-agent-linux.sh" | sudo bash
-```
-
-Windows (PowerShell as Administrator):
-
-```powershell
-$ref = (Invoke-RestMethod -UseBasicParsing https://api.github.com/repos/IT-BAER/iperf-manager/releases/latest).tag_name
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/IT-BAER/iperf-manager/$ref/deploy/Install-Agent.ps1" -OutFile "$env:TEMP\Install-Agent.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-Agent.ps1"
-```
-
-Each agent installer prints a **TLS SHA-256** fingerprint and, on the first install, the command to read the generated **API token**. Keep the fingerprint for step 3.
-
-### 3. Connect the agents
-
-1. In the dashboard, agents in the same subnet appear automatically. Add agents in other subnets with **Add Agent** (`https://<agent-ip>:9001`).
-2. Click the key button on each agent row and paste its API token.
-3. Hover over the agent URL and compare the fingerprint with the installer output.
-
-To read a token, see [Add agents to the dashboard](deploy/README-deploy.md#add-agents-to-the-dashboard).
+DNF installs the required Python libraries and `iperf3` automatically. The
+application appears in the desktop application menu as **iperf-manager**.
+Open it to start the local dashboard and this computer's LAN agent; close the
+application session to stop them. No system service, login, TLS setup, API
+token, or manual configuration is required.
 
 ## Update
 
-| Component | How |
-|-----------|-----|
-| Web dashboard | `curl -fsSL "https://raw.githubusercontent.com/${REPO}/${REF}/deploy/install-web-linux.sh" \| sudo bash -s -- --update` |
-| Linux agent | Run the install command again |
-| Windows agent | Download and run the installer again |
-| Any agent with remote update on | Click **Update** next to the agent in the dashboard ([details](deploy/README-deploy.md#remote-update-from-the-dashboard)) |
+Install the latest published RPM again:
 
-Updates keep the dashboard login, the agent API keys and all settings.
+```bash
+sudo dnf install -y https://github.com/rafalboruc/iperf-manager/releases/latest/download/iperf-manager-latest.noarch.rpm
+```
 
 ## Uninstall
 
-| Component | Command |
-|-----------|---------|
-| Web dashboard | `curl -fsSL "https://raw.githubusercontent.com/${REPO}/${REF}/deploy/install-web-linux.sh" \| sudo bash -s -- --uninstall` |
-| Linux agent | `sudo bash /opt/iperf-manager/deploy/install-agent-linux.sh --uninstall` |
-| Windows agent | `powershell -NoProfile -ExecutionPolicy Bypass -File C:\iperf-manager\deploy\Install-Agent.ps1 -Uninstall` |
-
-What each uninstall removes and keeps is listed in the [deployment guide](deploy/README-deploy.md).
+```bash
+sudo dnf remove iperf-manager
+```
 
 ## Network ports
 
