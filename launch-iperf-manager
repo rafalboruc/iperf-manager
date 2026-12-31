@@ -46,6 +46,31 @@ def wait_for_url(url: str, process: subprocess.Popen, timeout: float) -> None:
             time.sleep(0.5)
     raise RuntimeError(f"Timed out waiting for {url}")
 
+def wait_for_servers(process: subprocess.Popen, ports: set[int], timeout: float) -> None:
+    """Wait until every required iperf3 server is reported alive by the agent."""
+    deadline = time.monotonic() + timeout
+    last_running: set[int] = set()
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("The local agent exited before its iperf3 servers were ready.")
+        try:
+            status = get_json(AGENT_URL, timeout=1.0)
+            last_running = {
+                int(server["port"])
+                for server in status.get("servers", [])
+                if server.get("alive") is True
+            }
+            if ports.issubset(last_running):
+                return
+        except Exception:
+            pass
+        time.sleep(0.5)
+    missing = sorted(ports - last_running)
+    raise RuntimeError(
+        "The local agent is running, but required iperf3 server port(s) did not start: "
+        + ", ".join(str(port) for port in missing)
+    )
+
 
 def stop_process(process: subprocess.Popen) -> None:
     if process.poll() is not None:
@@ -127,6 +152,7 @@ def main() -> int:
         )
         children.append(agent)
         wait_for_url(AGENT_URL, agent, 20.0)
+        wait_for_servers(agent, {5211, 5212}, 10.0)
 
         dashboard = subprocess.Popen(
             [PYTHON, str(ROOT / "main_web.py"), "--host", "127.0.0.1", "--port", "5000"],
