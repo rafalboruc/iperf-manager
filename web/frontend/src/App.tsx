@@ -638,6 +638,20 @@ export function App() {
 
   const clearLogs = useCallback(() => setLogs([]), [])
 
+  // Keep the temporary desktop launcher alive only while this browser tab is open.
+  useEffect(() => {
+    const heartbeat = () => {
+      void fetch('/api/lifecycle/heartbeat', {
+        method: 'POST',
+        cache: 'no-store',
+        keepalive: true,
+      }).catch(() => {})
+    }
+    heartbeat()
+    const timer = window.setInterval(heartbeat, 5000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   // ── Initial load ──────────────────────────────────────────────
   useEffect(() => {
     if (!auth || !isAuthenticated) {

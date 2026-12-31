@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Run iperf-manager as a temporary desktop session.
+
+Starts this computer's LAN agent and dashboard, opens a Firefox tab, then
+stops both processes after the tab stops sending heartbeats.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PYTHON = sys.executable
+AGENT_URL = "http://127.0.0.1:9001/status"
+DASHBOARD_URL = "http://127.0.0.1:5000"
+LIFECYCLE_URL = DASHBOARD_URL + "/api/lifecycle/status"
+HEARTBEAT_TIMEOUT = 18.0
+STARTUP_TIMEOUT = 90.0
+
+children: list[subprocess.Popen] = []
+stopping = False
+
+
+def get_json(url: str, timeout: float = 2.0):
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def wait_for_url(url: str, process: subprocess.Popen, timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"Process exited during startup: {url}")
+        try:
+            get_json(url, timeout=1.0)
+            return
+        except Exception:
+            time.sleep(0.5)
+    raise RuntimeError(f"Timed out waiting for {url}")
+
+
+def stop_process(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=6)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=3)
+
+
+def shutdown() -> None:
+    global stopping
+    if stopping:
+        return
+    stopping = True
+    # Ask the dashboard to stop an active test before terminating either process.
+    try:
+        request = urllib.request.Request(
+            DASHBOARD_URL + "/api/test/stop",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        urllib.request.urlopen(request, timeout=2).close()
+    except Exception:
+        pass
+    for process in reversed(children):
+        stop_process(process)
+
+
+def handle_signal(signum, _frame) -> None:
+    shutdown()
+    raise SystemExit(128 + signum)
+
+
+def main() -> int:
+    global children
+    signal.signal(signal.SIGINT, handle_signal)
+    signal.signal(signal.SIGTERM, handle_signal)
+
+    firefox = shutil.which("firefox")
+    if not firefox:
+        raise RuntimeError("Firefox was not found in PATH.")
+
+    state_dir = Path.home() / ".local" / "state" / "iperf-manager"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    log = (state_dir / "session.log").open("a", encoding="utf-8")
+    env = os.environ.copy()
+    env["DASHBOARD_AUTH_DISABLE"] = "1"
+    env["SESSION_COOKIE_SECURE"] = "0"
+
+    try:
+        agent = subprocess.Popen(
+            [PYTHON, str(ROOT / "main_agent.py"), "--lan-session"],
+            cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+        )
+        children.append(agent)
+        wait_for_url(AGENT_URL, agent, 20.0)
+
+        dashboard = subprocess.Popen(
+            [PYTHON, str(ROOT / "main_web.py"), "--host", "127.0.0.1", "--port", "5000"],
+            cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+        )
+        children.append(dashboard)
+        wait_for_url(LIFECYCLE_URL, dashboard, 30.0)
+
+        browser = subprocess.Popen(
+            [firefox, "--new-tab", DASHBOARD_URL],
+            stdout=log, stderr=subprocess.STDOUT,
+        )
+        time.sleep(1.0)
+        if browser.poll() not in (None, 0):
+            raise RuntimeError("Firefox could not open the dashboard tab.")
+
+        startup_deadline = time.monotonic() + STARTUP_TIMEOUT
+        heartbeat_seen = False
+        while True:
+            if agent.poll() is not None:
+                raise RuntimeError("The local agent stopped unexpectedly.")
+            if dashboard.poll() is not None:
+                raise RuntimeError("The dashboard stopped unexpectedly.")
+            try:
+                status = get_json(LIFECYCLE_URL)
+                age = status.get("last_seen_age")
+                if age is not None:
+                    heartbeat_seen = True
+                    if float(age) > HEARTBEAT_TIMEOUT:
+                        break
+            except Exception:
+                if heartbeat_seen:
+                    break
+            if not heartbeat_seen and time.monotonic() > startup_deadline:
+                raise RuntimeError("The dashboard tab did not become active.")
+            time.sleep(2.0)
+        return 0
+    finally:
+        shutdown()
+        log.close()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"iperf-manager: {exc}", file=sys.stderr)
+        shutdown()
+        raise SystemExit(1)

@@ -16,26 +16,42 @@ def main():
     parser = argparse.ArgumentParser(description='iperf3 Agent (headless)')
     parser.add_argument('--host', default=None, help='Bind address (overrides config)')
     parser.add_argument('--port', type=int, default=None, help='REST API port (overrides config)')
+    parser.add_argument('--lan-session', action='store_true', help='Run temporary unauthenticated plain-HTTP LAN agent session')
     args = parser.parse_args()
 
     from core.agent_service import CFG_DIR, AgentService, load_agent_cfg
 
-    cfg = load_agent_cfg()
-    try:
-        ports = [int(p) for p in cfg.get('autostart', '5211,5212').split(',') if p.strip()]
-    except Exception:
+    if args.lan_session:
+        # Temporary desktop session: deliberately ignore persistent installer configuration.
+        cfg = {}
         ports = [5211, 5212]
+        service = AgentService(
+            host=args.host or '0.0.0.0',
+            port=args.port or 9001,
+            iperf3_bin='iperf3',
+            autostart_ports=ports,
+            advertise_ip='',
+            api_token='',
+            tls_dir=None,
+            allow_remote_update=False,
+        )
+    else:
+        cfg = load_agent_cfg()
+        try:
+            ports = [int(p) for p in cfg.get('autostart', '5211,5212').split(',') if p.strip()]
+        except Exception:
+            ports = [5211, 5212]
 
-    service = AgentService(
-        host=args.host or cfg.get('bind_host', '0.0.0.0'),
-        port=args.port or int(cfg.get('port', 9001)),
-        iperf3_bin=cfg.get('iperf3_path', '') or 'iperf3',
-        autostart_ports=ports,
-        advertise_ip=cfg.get('advertise_ip', ''),
-        api_token=cfg.get('api_token', ''),
-        tls_dir=None if cfg.get('tls', True) is False else str(CFG_DIR),
-        allow_remote_update=cfg.get('allow_remote_update') is True,
-    )
+        service = AgentService(
+            host=args.host or cfg.get('bind_host', '0.0.0.0'),
+            port=args.port or int(cfg.get('port', 9001)),
+            iperf3_bin=cfg.get('iperf3_path', '') or 'iperf3',
+            autostart_ports=ports,
+            advertise_ip=cfg.get('advertise_ip', ''),
+            api_token=cfg.get('api_token', ''),
+            tls_dir=None if cfg.get('tls', True) is False else str(CFG_DIR),
+            allow_remote_update=cfg.get('allow_remote_update') is True,
+        )
     service.start()
     print(f'[Agent] Running at {service.base_url()}')
     print('[Agent] Press Ctrl+C to stop.')

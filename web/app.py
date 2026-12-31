@@ -156,6 +156,10 @@ _schedule_lock = threading.Lock()
 _scheduler_thread: threading.Thread | None = None
 _scheduler_stop = threading.Event()
 
+# Updated by the browser tab while the temporary desktop session is in use.
+_session_heartbeat_lock = threading.Lock()
+_session_last_heartbeat = 0.0
+
 
 # ╔══════════════════════════════════════════════════════════════════════╗
 # ║  Helpers                                                            ║
@@ -910,10 +914,13 @@ def _discover_agents(timeout: float = 3.0) -> list[dict]:
             ipaddress.ip_address(host)
         except ValueError:
             return
-        if host == local_ip or host in seen:
+        if host in seen:
             return
         seen.add(host)
         targets.append(host)
+
+    # Always probe this machine too; a dashboard must discover its own local agent.
+    _add_target(local_ip)
 
     cidr_list = os.environ.get("DASHBOARD_DISCOVERY_CIDRS", "").strip()
     if cidr_list:
@@ -1244,6 +1251,24 @@ def favicon():
 # ╔══════════════════════════════════════════════════════════════════════╗
 # ║  Routes – Authentication                                            ║
 # ╚══════════════════════════════════════════════════════════════════════╝
+
+@app.route("/api/lifecycle/heartbeat", methods=["POST"])
+def lifecycle_heartbeat():
+    """Record that the local dashboard tab is still open."""
+    global _session_last_heartbeat
+    with _session_heartbeat_lock:
+        _session_last_heartbeat = time.monotonic()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/lifecycle/status", methods=["GET"])
+def lifecycle_status():
+    """Expose the last browser heartbeat to the local launcher only."""
+    with _session_heartbeat_lock:
+        last = _session_last_heartbeat
+    age = None if not last else max(0.0, time.monotonic() - last)
+    return jsonify({"active": age is not None and age < 18.0, "last_seen_age": age})
+
 
 @app.route("/api/auth/session", methods=["GET"])
 def auth_session_status():
