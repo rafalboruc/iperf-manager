@@ -953,7 +953,10 @@ def _discover_agents(timeout: float = 3.0) -> list[dict]:
     if local_ip:
         _probe([(local_ip, DISCOVER_PORT)], min(timeout, 2.0))
 
-    if not found_by_url and not targets and local_ip:
+    found_remote_agent = any(
+        urlparse(url).hostname != local_ip for url in found_by_url
+    )
+    if not found_remote_agent and not targets and local_ip:
         try:
             local_net = ipaddress.ip_network(f"{local_ip}/24", strict=False)
             for ip in local_net.hosts():
