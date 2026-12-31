@@ -6,6 +6,14 @@ needed on computers that install the finished package.
 
 ## Build on Fedora
 
+Install the local build tools once:
+
+```bash
+sudo dnf install -y rpm-build desktop-file-utils
+```
+
+Node.js and npm must also be installed on the build computer.
+
 From the repository checkout:
 
 ```bash
