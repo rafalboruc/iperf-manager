@@ -83,6 +83,26 @@ def handle_signal(signum, _frame) -> None:
     raise SystemExit(128 + signum)
 
 
+def prepare_frontend(log) -> None:
+    """Build the React bundle locally when running directly from a source checkout."""
+    frontend = ROOT / "web" / "frontend"
+    index_file = frontend / "dist" / "index.html"
+    if index_file.is_file():
+        return
+    npm = shutil.which("npm")
+    if not npm:
+        raise RuntimeError("The frontend bundle is missing and npm is not installed.")
+    if not (frontend / "node_modules").is_dir():
+        subprocess.run(
+            [npm, "ci"], cwd=frontend, check=True, stdout=log, stderr=subprocess.STDOUT
+        )
+    subprocess.run(
+        [npm, "run", "build"], cwd=frontend, check=True, stdout=log, stderr=subprocess.STDOUT
+    )
+    if not index_file.is_file():
+        raise RuntimeError("Frontend build completed without producing web/frontend/dist/index.html.")
+
+
 def main() -> int:
     global children
     signal.signal(signal.SIGINT, handle_signal)
@@ -95,6 +115,7 @@ def main() -> int:
     state_dir = Path.home() / ".local" / "state" / "iperf-manager"
     state_dir.mkdir(parents=True, exist_ok=True)
     log = (state_dir / "session.log").open("a", encoding="utf-8")
+    prepare_frontend(log)
     env = os.environ.copy()
     env["DASHBOARD_AUTH_DISABLE"] = "1"
     env["SESSION_COOKIE_SECURE"] = "0"
