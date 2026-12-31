@@ -2,7 +2,7 @@
 Type=Application
 Name=iperf-manager
 Comment=LAN bandwidth test
-Exec=launch-iperf-manager
+Exec=/home/ra-phi/Projekty/iperf-manager/launch-iperf-manager
 Icon=/home/ra-phi/Projekty/iperf-manager/assets/iperf-manager.png
 Terminal=false
-Categories=Network;Utility;
+Categories=Network;
