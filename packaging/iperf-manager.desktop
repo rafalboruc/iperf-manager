@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=iperf-manager
+Comment=LAN bandwidth test
+Exec=iperf-manager
+Icon=iperf-manager
+Terminal=false
+Categories=Network;
