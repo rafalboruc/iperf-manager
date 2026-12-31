@@ -22,6 +22,12 @@ print(match.group(1))
 PY
 )"
 
+SPEC_VERSION="$(awk '$1 == "Version:" { print $2; exit }' packaging/iperf-manager.spec)"
+if [[ "$VERSION" != "$SPEC_VERSION" ]]; then
+    echo "Version mismatch: core/constants.py is $VERSION but RPM spec is $SPEC_VERSION" >&2
+    exit 1
+fi
+
 echo "=== Building frontend locally ==="
 cd web/frontend
 npm ci
