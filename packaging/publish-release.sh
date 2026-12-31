@@ -16,9 +16,16 @@ PY
 )"
 
 RPM_DIR="$HOME/rpmbuild/RPMS/noarch"
-VERSIONED_RPM="$RPM_DIR/iperf-manager-$VERSION-1.fc45.noarch.rpm"
+RELEASE_TEMPLATE="$(awk '$1 == "Release:" { print $2; exit }' packaging/iperf-manager.spec)"
+RELEASE_NUMBER="$(printf '%s' "$RELEASE_TEMPLATE" | sed 's/%.*//')"
+RPM_DIST="$(rpm --eval '%{?dist}')"
+VERSIONED_RPM="$RPM_DIR/iperf-manager-$VERSION-$RELEASE_NUMBER$RPM_DIST.noarch.rpm"
 LATEST_RPM="$RPM_DIR/iperf-manager-latest.noarch.rpm"
 
+command -v rpm >/dev/null 2>&1 || {
+    echo "RPM tools are required to determine the package filename." >&2
+    exit 1
+}
 command -v gh >/dev/null 2>&1 || {
     echo "GitHub CLI (gh) is required to publish the release." >&2
     exit 1
