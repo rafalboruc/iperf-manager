@@ -45,9 +45,17 @@ from core.constants import (
 
 # ── Paths ────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+LEGACY_DATA_DIR = BASE_DIR / "data"
+_data_dir_raw = os.environ.get("IPERF_MANAGER_DATA_DIR", "").strip()
+if _data_dir_raw:
+    DATA_DIR = Path(_data_dir_raw).expanduser()
+    if not DATA_DIR.is_absolute():
+        DATA_DIR = BASE_DIR / DATA_DIR
+else:
+    DATA_DIR = LEGACY_DATA_DIR
+DATA_DIR = DATA_DIR.resolve()
 PROFILES_DIR = DATA_DIR / "profiles"
-LEGACY_PRIVATE_STATE_DIR = DATA_DIR / ".dashboard"
+LEGACY_PRIVATE_STATE_DIR = LEGACY_DATA_DIR / ".dashboard"
 
 _private_state_dir_raw = os.environ.get("IPERF_MANAGER_STATE_DIR", "").strip()
 if _private_state_dir_raw:
