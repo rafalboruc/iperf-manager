@@ -48,6 +48,9 @@ tar -C "$STAGING" -czf "$TOPDIR/SOURCES/$ARCHIVE_ROOT.tar.gz" "$ARCHIVE_ROOT"
 cp packaging/iperf-manager.spec "$TOPDIR/SPECS/iperf-manager.spec"
 
 echo "=== Building RPM locally ==="
+mkdir -p "$TOPDIR/RPMS/noarch"
+rm -f "$TOPDIR/RPMS/noarch/iperf-manager-$VERSION-"*.noarch.rpm
+rm -f "$TOPDIR/RPMS/noarch/iperf-manager-latest.noarch.rpm"
 rpmbuild -ba "$TOPDIR/SPECS/iperf-manager.spec" --define "_topdir $TOPDIR"
 
 RPM_PATH="$(find "$TOPDIR/RPMS/noarch" -maxdepth 1 -type f -name "iperf-manager-$VERSION-*.noarch.rpm" -print -quit)"
